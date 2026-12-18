@@ -68,6 +68,13 @@
   .done p { color: var(--muted); margin: 0 0 18px; }
   .link-btn { background: none; color: var(--accent); width: auto; padding: 0; font-size: 15px; text-decoration: underline; }
   .link-btn:hover { background: none; color: var(--accent-dark); }
+  .who {
+    display: none; align-items: center; justify-content: space-between; gap: 12px;
+    background: #f1f5f9; border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 14px; margin-bottom: 16px; font-size: 15px;
+  }
+  .who.show { display: flex; }
+  .who-label { font-size: 13px; color: var(--muted); }
   footer { margin-top: 22px; font-size: 13px; color: var(--muted); text-align: center; }
 </style>
 </head>
@@ -83,20 +90,28 @@
     <form id="booking" novalidate>
       <div id="error" class="msg" role="alert"></div>
 
-      <div class="row">
-        <div class="field">
-          <label for="name">Name</label>
-          <input id="name" name="name" autocomplete="name" required>
-        </div>
-        <div class="field">
-          <label for="firma">Firma</label>
-          <input id="firma" name="firma" autocomplete="organization" required>
-        </div>
+      <div id="who" class="who">
+        <div><span class="who-label">Du buchst als</span><br><b id="whoText"></b></div>
+        <button class="link-btn" type="button" id="whoEdit">Ändern</button>
       </div>
 
-      <div class="field">
-        <label for="email">E-Mail</label>
-        <input id="email" name="email" type="email" autocomplete="email" required>
+      <div id="person">
+        <div class="row">
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" name="name" autocomplete="name" required>
+          </div>
+          <div class="field">
+            <label for="firma">Firma</label>
+            <input id="firma" name="firma" autocomplete="organization" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="email">E-Mail</label>
+          <input id="email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <p class="hint">Name, Firma und E-Mail werden in diesem Browser gespeichert, damit du sie beim nächsten Mal nicht neu eingeben musst.</p>
       </div>
 
       <div class="row3">
@@ -153,6 +168,37 @@
   const todayStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
   document.getElementById("datum").min = todayStr;
 
+  // Name, Firma und E-Mail im Browser merken
+  const STORE_KEY = "konfi-fellner-person";
+  const who = document.getElementById("who");
+  const person = document.getElementById("person");
+
+  function loadPerson() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { return null; }
+  }
+  function savePerson(p) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) {}
+  }
+  function showWho(p) {
+    document.getElementById("whoText").textContent = `${p.name} · ${p.firma} · ${p.email}`;
+    who.classList.add("show");
+    person.style.display = "none";
+  }
+  function editPerson() {
+    who.classList.remove("show");
+    person.style.display = "block";
+    document.getElementById("name").focus();
+  }
+
+  const saved = loadPerson();
+  if (saved && saved.name && saved.firma && saved.email) {
+    document.getElementById("name").value = saved.name;
+    document.getElementById("firma").value = saved.firma;
+    document.getElementById("email").value = saved.email;
+    showWho(saved);
+  }
+  document.getElementById("whoEdit").addEventListener("click", editPerson);
+
   function showError(text) {
     err.textContent = text;
     err.className = "msg err";
@@ -173,8 +219,8 @@
 
     if (data.website) return; // Spam-Schutz
 
-    if (!data.name || !data.firma) return showError("Bitte gib Name und Firma an.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return showError("Bitte gib eine gültige E-Mail-Adresse an.");
+    if (!data.name || !data.firma) { editPerson(); return showError("Bitte gib Name und Firma an."); }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) { editPerson(); return showError("Bitte gib eine gültige E-Mail-Adresse an."); }
     if (!data.datum) return showError("Bitte wähle ein Datum.");
     if (!data.beginn || !data.ende) return showError("Bitte gib Beginn und Ende an.");
     if (data.ende <= data.beginn) return showError("Das Ende muss nach dem Beginn liegen.");
@@ -198,6 +244,9 @@
     try {
       // Form-kodiert und "no-cors": so geht die Anfrage ohne Vorabprüfung direkt an Zapier.
       await fetch(WEBHOOK_URL, { method: "POST", mode: "no-cors", body });
+      const p = { name: data.name, firma: data.firma, email: data.email };
+      savePerson(p);
+      showWho(p);
       document.getElementById("doneText").textContent =
         `Deine Anfrage für den ${fmtDate(data.datum)}, ${data.beginn}–${data.ende} Uhr ist angekommen. ` +
         `In wenigen Minuten bekommst du an ${data.email} eine Bestätigung oder, falls der Raum schon belegt ist, eine Absage.`;
